@@ -69,3 +69,32 @@ export function combinedRunningBalances(accounts:AccountRow[],transactions:Trans
  }
  return balances;
 }
+
+export function bookBalance(accounts: AccountRow[], transactions: TransactionRow[], accountId?: string, through = "9999-12-31") {
+  let cents = 0;
+  for (const account of accounts) {
+    if (!accountId || account.id === accountId) cents += cent(account.opening_balance);
+  }
+  for (const t of transactions) {
+    if (t.status !== "POSTED" || t.transaction_date > through || (accountId && t.account_id !== accountId)) continue;
+    cents += t.direction === "INFLOW" ? cent(t.amount) : -cent(t.amount);
+  }
+  return cents / 100;
+}
+
+export function cashSummary(accounts: AccountRow[], transactions: TransactionRow[], through: string) {
+  const months: Record<string, { cashIn: number; cashOut: number; net: number }> = {};
+  for (const t of transactions) {
+    if (t.status !== "POSTED" || t.purpose === "TRANSFER" || t.transaction_date > through) continue;
+    const key = t.transaction_date.slice(0, 7);
+    const row = months[key] ??= { cashIn: 0, cashOut: 0, net: 0 };
+    if (t.direction === "INFLOW") row.cashIn += cent(t.amount);
+    else row.cashOut += cent(t.amount);
+  }
+  for (const row of Object.values(months)) {
+    row.net = (row.cashIn - row.cashOut) / 100;
+    row.cashIn /= 100;
+    row.cashOut /= 100;
+  }
+  return { balance: bookBalance(accounts, transactions), months };
+}

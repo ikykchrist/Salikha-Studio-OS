@@ -11,6 +11,27 @@ import { apiJson } from "./money-workspace";
 import styles from "./business-analytics.module.css";
 import { ProfitTrend } from "./profit-trend";
 
+function CashflowSummary({ cash, through }: Pick<BusinessAnalytics, "cash" | "through">) {
+  const current = through.slice(0, 7);
+  const [month, setMonth] = useState(current);
+  const totals = cash.months[month];
+  return <section className={`panel ${styles.card} ${styles.cash}`}>
+    <header className={styles.heading}>
+      <h2>Cashflow</h2>
+      <label>Transaction month<input type="month" max={current} value={month} onChange={e => setMonth(e.target.value)} /></label>
+    </header>
+    <div className={styles.cashMetrics} aria-live="polite">
+      <div className={styles.metric}><span>Book balance · all posted dates</span><strong>{money(cash.balance)}</strong></div>
+      {month && month <= current ? <>
+        <div className={styles.metric}><span>Cash in</span><strong>{money(totals?.cashIn ?? 0)}</strong></div>
+        <div className={styles.metric}><span>Cash out</span><strong>{money(totals?.cashOut ?? 0)}</strong></div>
+        <div className={styles.metric}><span>Net cash flow</span><strong>{money(totals?.net ?? 0)}</strong></div>
+      </> : <p>Choose the current month or an earlier month.</p>}
+    </div>
+    <p className="workflow-help">Monthly totals cover posted transactions across all accounts{month === current ? " through " + formatManilaDate(through) : ""}, excluding internal transfers and voided entries. The book balance includes opening balances.</p>
+  </section>;
+}
+
 function EarningsChart({ income, cost, profit, through, breakdown }: BusinessAnalytics) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -47,7 +68,7 @@ function EarningsChart({ income, cost, profit, through, breakdown }: BusinessAna
     </figure> : income === 0 && cost === 0
       ? <p className="workflow-empty">No earned income or net costs to chart yet.</p>
       : <p className="workflow-help">Earned income {money(income)} · Net costs {money(cost)} · Operating result {money(profit)}. A negative amount prevents a percentage split.</p>}
-    <p className="workflow-help">Earned income includes completed bookings and other recorded income. Profit is what remains after direct and operating costs.</p>
+    <p className="workflow-help">Profit counts completed bookings by event date, even if unpaid, plus other income less costs. Deposits appear in Cashflow when received.</p>
     <button className={styles.openBreakdown} type="button" ref={trigger} aria-haspopup="dialog">
       View profit breakdown <ArrowUpRight size={16} aria-hidden="true" />
     </button>
@@ -110,6 +131,7 @@ export function BusinessAnalyticsView() {
     {error && <WarningNotice>{error}</WarningNotice>}
     {!data && !error && <p role="status">Loading booking and financial records…</p>}
     {data && <div className={styles.grid}>
+      <CashflowSummary cash={data.cash} through={data.through} />
       <section className={`panel ${styles.card}`}>
         <header className={styles.heading}>
           <h2>Monthly bookings</h2>

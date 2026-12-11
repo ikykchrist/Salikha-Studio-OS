@@ -67,3 +67,6 @@
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--chart-income); }
 .legend div + div i { background: var(--chart-cost); }
 @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.cash { grid-column: 1 / -1; }
+.cashMetrics { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.cashMetrics strong { font-size: clamp(20px, 2vw, 28px); }

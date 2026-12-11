@@ -1,4 +1,5 @@
 import { requireUser } from "../../../lib/auth";
+import { cashSummary } from "../../../lib/running-balance";
 import { countBookingsByMonth, profitBreakdown, profitHistory, type BusinessAnalytics } from "../../../lib/booking-analytics";
 import { buildFinancialReport } from "../../../lib/financial-report";
 import { workflowData } from "../../../lib/workflow-data";
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
     const through = todayManila();
     const report = buildFinancialReport(source, "0001-01-01", through);
     const summary: BusinessAnalytics = {
+      cash: cashSummary(source.accounts, source.transactions, through),
       months: countBookingsByMonth(source.bookings.map(row => ({
         event_date: row.event_date, package_id: row.package_id, status: row.status,
       }))),

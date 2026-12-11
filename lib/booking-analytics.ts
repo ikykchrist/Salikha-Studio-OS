@@ -53,6 +53,7 @@ export function profitHistory(report: FinancialReport) {
 }
 
 export type BusinessAnalytics = {
+  cash: ReturnType<typeof import("./running-balance").cashSummary>;
   months: ReturnType<typeof countBookingsByMonth>;
   packages: ServicePackage[];
   through: string;

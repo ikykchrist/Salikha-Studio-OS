@@ -1,7 +1,7 @@
 'use client';
 import { showPrompt, WarningNotice } from "../lib/ui-dialogs";
 import {showToast} from '../lib/toasts';
-import {cashflowRows,combinedRunningBalances,transferPairs} from '../lib/running-balance';
+import {bookBalance,cashflowRows,combinedRunningBalances,transferPairs} from '../lib/running-balance';
 import {StatusBadge} from './status-badge';
 import {useEffect,useState} from 'react';
 import {ArrowDownLeft,ArrowUpRight,ArrowLeftRight,Plus,RefreshCw,X,ShieldCheck} from 'lucide-react';
@@ -32,11 +32,11 @@ export function MoneyWorkspace(){
  const [voidingId,setVoidingId]=useState<string|null>(null);
  const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0),[action,setAction]=useState(''),[expenseId,setExpenseId]=useState(''),[query,setQuery]=useState(''),[account,setAccount]=useState(''),[status,setStatus]=useState('POSTED'),[from,setFrom]=useState(todayManila().slice(0,7)+'-01'),[to,setTo]=useState(todayManila()),[countAccount,setCountAccount]=useState(''),[actual,setActual]=useState(''),[countNote,setCountNote]=useState(''),[countBusy,setCountBusy]=useState(false),[notice,setNotice]=useState('');
  useEffect(()=>{let cancel=false;setLoading(true);apiJson('/api/money').then(d=>{if(!cancel){setData(d);setError('');}}).catch(e=>{if(!cancel)setError(e.message);}).finally(()=>{if(!cancel)setLoading(false);});return()=>{cancel=true;};},[revision]);
- const transactions=data?.transactions||[];const accounts=data?.accounts||[];const posted=transactions.filter(t=>t.status==='POSTED');
+ const transactions=data?.transactions||[];const accounts=data?.accounts||[];
  const pairs=transferPairs(transactions);
  const runningBalances=combinedRunningBalances(accounts,transactions,pairs);
  const inventoryExpenseIds=new Set((data?.expenses||[]).filter(e=>e.accounting_treatment==='INVENTORY_PURCHASE').map(e=>e.id));
- const balance=(id:string,date='9999-12-31')=>Number(accounts.find(a=>a.id===id)?.opening_balance||0)+posted.filter(t=>t.account_id===id&&t.transaction_date<=date).reduce((s,t)=>s+(t.direction==='INFLOW'?1:-1)*Number(t.amount),0);
+ const balance=(id:string,date?:string)=>bookBalance(accounts,transactions,id,date);
  const visible=cashflowRows(transactions,{from,to,account,status,query},pairs);
  const unpaid=(data?.expenses||[]).filter(e=>!['PAID','VOIDED'].includes(e.status));
  const expenses=unpaid.filter(e=>`${e.description} ${e.category}`.toLowerCase().includes(query.toLowerCase()));
