@@ -67,6 +67,22 @@
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--chart-income); }
 .legend div + div i { background: var(--chart-cost); }
 @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-.cash { grid-column: 1 / -1; }
-.cashMetrics { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.card.cash { grid-column: 1 / -1; min-height: 0; padding: 16px 20px; gap: 12px; }
+.cash .heading label { display: flex; align-items: center; gap: 8px; }
+.cash .heading input { min-height: 36px; height: 36px; }
+.cashMetrics { display: grid; gap: 12px 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cashMetrics .metric { align-content: start; }
 .cashMetrics strong { font-size: clamp(20px, 2vw, 28px); }
+.cash p { font-size: 13px; line-height: 1.45; }
+@media (max-width: 960px) {
+  .cashMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .card.cash { padding: 14px; }
+  .cash .heading { gap: 8px; }
+  .cash .heading label { flex-wrap: wrap; gap: 4px 8px; }
+  .cashMetrics .metric { align-content: space-between; }
+}
+@media (max-width: 360px) {
+  .cashMetrics { grid-template-columns: minmax(0, 1fr); }
+}
