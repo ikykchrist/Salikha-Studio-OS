@@ -55,6 +55,7 @@ function LoadingScreen({ label = "Loading workspace" }: { label?: string }) {
 
 export default function Home() {
   const [loading, setLoading] = useState(true);
+  const [invoiceId, setInvoiceId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState("Overview");
   const [viewRestored, setViewRestored] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
@@ -219,7 +220,7 @@ export default function Home() {
         </header>
 
         <div className="page-content" key={activeView}>
-           {activeView === "Assistant" && authUser.role === "ADMIN" ? <AiAssistant /> : activeView === "Team" && authUser.role === "ADMIN" ? <TeamView currentUser={authUser} /> : activeView === "Staff" && authUser.role === "ADMIN" ? <StaffRoster /> : activeView === "Invoices" && authUser.role === "ADMIN" ? <InvoicesView /> : activeView === "Bookings" ? <BookingsView isAdmin={authUser.role === "ADMIN"} showForm={showBookingForm} onShowForm={setShowBookingForm} onNavigate={setActiveView} /> : activeView === "Clients" ? <ClientsView /> : activeView === "Calendar" ? <CalendarView isAdmin={authUser.role === "ADMIN"} /> : activeView === "Cashflow" ? <MoneyWorkspace key="cash" /> : activeView === "Inventory" ? <InventoryView onNavigate={setActiveView} isAdmin={authUser.role === "ADMIN"} /> : activeView === "Equipment" ? <EquipmentView /> : activeView === "Packages" ? <PackagesView onNavigate={setActiveView} onCreateBooking={() => { setActiveView("Bookings"); setShowBookingForm(true); }} /> : activeView === "Analytics" ? <BusinessAnalyticsView /> : activeView === "Reports" ? <FinancialReports /> : activeView === "Settings" ? <SettingsView user={authUser} /> : <>
+           {activeView === "Assistant" && authUser.role === "ADMIN" ? <AiAssistant /> : activeView === "Team" && authUser.role === "ADMIN" ? <TeamView currentUser={authUser} /> : activeView === "Staff" && authUser.role === "ADMIN" ? <StaffRoster /> : activeView === "Invoices" && authUser.role === "ADMIN" ? <InvoicesView initialId={invoiceId} /> : activeView === "Bookings" ? <BookingsView onOpenInvoice={id => { setInvoiceId(id); setActiveView("Invoices"); }} isAdmin={authUser.role === "ADMIN"} showForm={showBookingForm} onShowForm={setShowBookingForm} onNavigate={setActiveView} /> : activeView === "Clients" ? <ClientsView /> : activeView === "Calendar" ? <CalendarView isAdmin={authUser.role === "ADMIN"} /> : activeView === "Cashflow" ? <MoneyWorkspace key="cash" /> : activeView === "Inventory" ? <InventoryView onNavigate={setActiveView} isAdmin={authUser.role === "ADMIN"} /> : activeView === "Equipment" ? <EquipmentView /> : activeView === "Packages" ? <PackagesView onNavigate={setActiveView} onCreateBooking={() => { setActiveView("Bookings"); setShowBookingForm(true); }} /> : activeView === "Analytics" ? <BusinessAnalyticsView /> : activeView === "Reports" ? <FinancialReports /> : activeView === "Settings" ? <SettingsView user={authUser} /> : <>
           <section className="page-heading">
             <div>
               <p className="eyebrow">{todayLabel}</p>
@@ -298,7 +299,7 @@ function bookingDateLabel(value: string | null) { const normalized = bookingDate
 function bookingTimeLabel(value: string) { return formatManilaTime(value) === "—" ? "TBA" : formatManilaTime(value); }
 function normalizeBookingStatus(status: string): BookingRecord["status"] { if (status === "CANCELLED") return "CANCELLED"; if (status === "DONE" || status === "COMPLETED" || status === "ARCHIVED") return "DONE"; return "PENDING"; }
 
-function BookingsView({ isAdmin, showForm, onShowForm, onNavigate }: { isAdmin: boolean; showForm: boolean; onShowForm: (value: boolean) => void; onNavigate: (view: string) => void }) {
+function BookingsView({ isAdmin, showForm, onShowForm, onNavigate, onOpenInvoice }: { onOpenInvoice: (id: string) => void; isAdmin: boolean; showForm: boolean; onShowForm: (value: boolean) => void; onNavigate: (view: string) => void }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [profitBookingId,setProfitBookingId]=useState<string|null>(null);
   const [bookings, setBookings] = useState<BookingRecord[]>([]); const [editingBooking, setEditingBooking] = useState<BookingRecord | null>(null); const [reconcilingBooking, setReconcilingBooking] = useState<BookingRecord | null>(null); const [preparingBooking, setPreparingBooking] = useState<BookingRecord | null>(null); const [statusFilter, setStatusFilter] = useState("Pending"); const [paymentBooking, setPaymentBooking] = useState<BookingRecord | null>(null); const [bookingRevision, setBookingRevision] = useState(0); const [bookingsLoading,setBookingsLoading] = useState(true); const [bookingLoadError, setBookingLoadError] = useState(""); const [dateFilter, setDateFilter] = useState("All dates"); const [query, setQuery] = useState(""); const today = new Date(); const todayKey = manilaDateKey(today).slice(0,7);
@@ -358,7 +359,7 @@ function BookingsView({ isAdmin, showForm, onShowForm, onNavigate }: { isAdmin: 
       booking = { ...booking, id: result.booking.id, status: result.booking.status, paidAmount: Number(result.booking.paidAmount), downpaymentAmount: Number(result.booking.downpaymentAmount) };
       setBookings((current) => { const next = [booking, ...current]; window.localStorage.setItem("salikha-bookings", JSON.stringify(next)); return next; }); onShowForm(false); showToast(Number(booking.downpaymentAmount)>0?"Booking saved. Downpayment recorded in Cashflow.":"Booking saved. No downpayment recorded.");
     }} />}
-    {detailId && <BookingDetails key={detailId} id={detailId} onClose={() => setDetailId(null)} />}
+    {detailId && <BookingDetails onOpenInvoice={onOpenInvoice} key={detailId} id={detailId} onClose={() => setDetailId(null)} />}
     {editingBooking && <BookingEditForm booking={editingBooking} onClose={() => setEditingBooking(null)} onSave={async (updated, downpayment) => {
       const response = await fetch("/api/booking-update", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: updated.id, eventName: updated.eventName, date: updated.date, startTime: updated.startTime, endTime: updated.endTime, venue: updated.venue, mapsUrl: updated.mapsUrl, packageId: updated.packageId || null, addonIds: updated.addonIds || [], total: updated.total, downpayment, status: updated.status }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || "Could not save booking.");

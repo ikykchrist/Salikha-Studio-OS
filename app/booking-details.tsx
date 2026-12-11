@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, Circle, X } from "lucide-react";
-import type { BookingDetail } from "./api/booking-details/route";
+import type { BookingDetail, BookingInvoice } from "./api/booking-details/route";
+import { invoiceDueDate } from "../lib/invoice-due-date";
 import { preparationProgress, type Preparation } from "../lib/booking-preparation";
 import { formatManilaDate, formatManilaTime } from "../lib/manila-datetime";
 import { money } from "../lib/workflow-validation";
@@ -31,7 +32,55 @@ function PreparationSummary({ value }: { value: Preparation }) {
   </section>;
 }
 
-function Details({ data: b }: { data: BookingDetail }) {
+type InvoiceActions = { id: string; onOpenInvoice: (invoiceId: string) => void };
+
+function EventInvoice({ id, data, onOpenInvoice }: InvoiceActions & { data: BookingDetail }) {
+  const [invoice, setInvoice] = useState<BookingInvoice | null>(data.invoice);
+  const [dueDate, setDueDate] = useState(() => invoiceDueDate(data.event_date));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const active = ["PENDING", "CONFIRMED"].includes(data.status);
+  const sent = Boolean(invoice?.sent_at || invoice?.email_sent_to || invoice?.status === "SENT");
+  const update = async (checked?: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/invoices", {
+        method: invoice ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(invoice ? { id: invoice.id, bookingId: id, sent: checked } : { bookingId: id, dueDate }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Invoice could not be saved.");
+      setInvoice(result.invoice);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Invoice could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <section className={styles.invoice} aria-busy={busy}>
+    <div className={styles.line}>
+      <h3>Invoice</h3>
+      <label><input type="checkbox" checked={sent} disabled={!invoice || busy || Boolean(invoice.email_sent_to) || !["DRAFT", "SENT"].includes(invoice.status)}
+        onChange={e => void update(e.target.checked)} />Invoice sent</label>
+    </div>
+    {invoice ? <>
+      <div className={styles.line}>
+        <span aria-live="polite"><strong>{invoice.invoice_number}</strong>{invoice.due_date && ` · Due ${formatManilaDate(invoice.due_date)}`}</span>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => onOpenInvoice(invoice.id)}>View invoice</button>
+      </div>
+      <small role="status">{busy ? "Saving status…" : invoice.email_sent_to ? `Emailed to ${invoice.email_sent_to}` : sent ? "Marked as sent manually." : "Check after sending outside the app. This does not send an email."}</small>
+    </> : active ? <form className={styles.line} onSubmit={e => { e.preventDefault(); void update(); }}>
+      <label>Due date<input type="date" required value={dueDate} disabled={busy} onChange={e => setDueDate(e.target.value)} /></label>
+      <button className="primary-button" type="submit" disabled={busy}>{busy ? "Generating…" : "Generate invoice"}</button>
+    </form> : <small>No invoice. Only pending or confirmed bookings can be invoiced.</small>}
+    {error && <div role="alert">{error}</div>}
+  </section>;
+}
+
+function Details({ data: b, id, onOpenInvoice }: InvoiceActions & { data: BookingDetail }) {
   const balance = Math.round(Number(b.total_amount) * 100) - Math.round(Number(b.paid_amount) * 100);
   return <>
     <section>
@@ -45,6 +94,7 @@ function Details({ data: b }: { data: BookingDetail }) {
         <Field label="Contact">{[b.phone, b.email].filter(Boolean).join(" · ")}</Field>
       </dl>
     </section>
+    {b.canManageInvoices && <EventInvoice id={id} data={b} onOpenInvoice={onOpenInvoice} />}
     {b.preparation && <PreparationSummary value={b.preparation} />}
     <section>
       <div className={styles.line}><h3>Pricing & payments</h3><StatusBadge status={b.payment_status} /></div>
@@ -64,7 +114,7 @@ function Details({ data: b }: { data: BookingDetail }) {
   </>;
 }
 
-export function BookingDetails({ id, onClose }: { id: string; onClose: () => void }) {
+export function BookingDetails({ id, onClose, onOpenInvoice }: InvoiceActions & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<BookingDetail>();
   const [error, setError] = useState("");
@@ -88,7 +138,7 @@ export function BookingDetails({ id, onClose }: { id: string; onClose: () => voi
       <button type="button" className="close-button" aria-label="Close event details" onClick={() => dialog.current?.close()}><X aria-hidden /></button>
     </header>
     <div className={styles.body}>
-      {data ? <Details data={data} /> : error ? <div role="alert">{error} <button className="secondary-button" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button></div> : <p role="status">Loading event details…</p>}
+      {data ? <Details data={data} id={id} onOpenInvoice={onOpenInvoice} /> : error ? <div role="alert">{error} <button className="secondary-button" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button></div> : <p role="status">Loading event details…</p>}
     </div>
   </dialog>;
 }

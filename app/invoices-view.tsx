@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, FileDown, ImageDown, ImagePlus, LockKeyhole, Mail, Plus, Receipt, RefreshCw, Send, Trash2, X } from "lucide-react";
 import { WarningNotice, showConfirm, showNotice } from "../lib/ui-dialogs";
 import { formatManilaDate, formatManilaTime } from "../lib/manila-datetime";
+import { invoiceDueDate } from "../lib/invoice-due-date";
 import { exportInvoicePage } from "../lib/invoice-export";
 
 type InvoiceLine = { description: string; quantity: number; unitPrice: number };
@@ -15,7 +16,7 @@ type BookingDetails = { eventName?: string | null; packageName?: string | null; 
 type Invoice = { id: string; invoice_number: string; client_id: string; booking_id: string | null; issue_date: string; due_date: string | null; status: "DRAFT" | "SENT" | "PAID" | "VOID"; line_items: InvoiceLine[]; booking_details: BookingDetails; subtotal: number; discount_amount: number; tax_rate: number; tax_amount: number; total_amount: number; notes: string | null; terms: string | null; email_sent_to: string | null; sent_at: string | null; client_name: string; client_email: string | null; event_name: string | null; event_date: string | null; start_time: string | null; end_time: string | null; venue: string | null; package_name: string | null; booking_paid: number | null };
 const peso = (value: number) => `₱${Number(value || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
-const addDays = (value: string, days: number) => { const date = new Date(`${value}T12:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); };
+
 const dateLabel = (value: string | null) => value ? formatManilaDate(value, { month: "short", day: "numeric", year: "numeric" }) : "TBA";
 const timeLabel = (value: string | null | undefined) => value ? formatManilaTime(value) : "TBA";
 
@@ -55,14 +56,14 @@ async function compactPaymentQr(image: HTMLImageElement) {
   throw new Error("The QR Ph image could not be prepared. Choose an image with a clearly visible QR code.");
 }
 
-export function InvoicesView() {
+export function InvoicesView({ initialId = null }: { initialId?: string | null }) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [paymentQrDataUrl, setPaymentQrDataUrl] = useState<string | null>(null);
   const [emailReady, setEmailReady] = useState(false);
   const [emailSender, setEmailSender] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [formOpen, setFormOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -265,18 +266,18 @@ function InvoicePreview({ invoice, logoDataUrl, paymentQrDataUrl, emailReady, wo
       </section>
       <footer className="invoice-thanks" data-invoice-break>Thank you for choosing Salikha Studio.</footer>
     </article>
-    <div className="invoice-record-footer"><span>{invoice.email_sent_to ? `Last sent to ${invoice.email_sent_to}` : invoice.client_email ? `Ready to send to ${invoice.client_email}` : "Add a client email to enable sending"}</span>{invoice.status !== "VOID" && invoice.status !== "PAID" && <button className="text-button danger-button" type="button" onClick={onVoid}>Void invoice <ArrowRight aria-hidden="true" /></button>}</div>
+    <div className="invoice-record-footer"><span>{invoice.email_sent_to ? `Last sent to ${invoice.email_sent_to}` : invoice.sent_at ? "Marked as sent manually" : invoice.client_email ? `Ready to send to ${invoice.client_email}` : "Add a client email to enable sending"}</span>{invoice.status !== "VOID" && invoice.status !== "PAID" && <button className="text-button danger-button" type="button" onClick={onVoid}>Void invoice <ArrowRight aria-hidden="true" /></button>}</div>
   </aside>;
 }
 
 function InvoiceForm({ bookings, onClose, onSave }: { bookings: Booking[]; onClose: () => void; onSave: (payload: Record<string, unknown>) => Promise<void> }) {
   const [bookingId, setBookingId] = useState("");
-  const [dueDate, setDueDate] = useState(addDays(today(), 7));
+  const [dueDate, setDueDate] = useState(() => invoiceDueDate());
   const [terms, setTerms] = useState("Payment is due by the date shown above. Please contact Salikha Studio for payment details.");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const booking = bookings.find((item) => item.id === bookingId) || null;
-  const choose = (id: string) => { setBookingId(id); const selected = bookings.find((item) => item.id === id); setDueDate(selected?.event_date ? selected.event_date.slice(0, 10) : addDays(today(), 7)); };
+  const choose = (id: string) => { setBookingId(id); const selected = bookings.find((item) => item.id === id); setDueDate(invoiceDueDate(selected?.event_date)); };
   const submit = async (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); setError(""); if (!bookingId) { setError("Choose an active booking first."); return; } setSaving(true); try { await onSave({ bookingId, dueDate, terms }); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invoice could not be generated."); } finally { setSaving(false); } };
   return <div className="invoice-form-backdrop" role="dialog" aria-modal="true" aria-labelledby="invoice-form-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><form className="invoice-form-drawer" onSubmit={(event) => void submit(event)}><header className="invoice-form-header"><div><p className="eyebrow">Booking-based invoice</p><h2 id="invoice-form-title">Create invoice</h2></div><button className="close-button" type="button" onClick={onClose} aria-label="Close invoice form"><X aria-hidden="true" /></button></header>
     <div className="invoice-form-body"><p className="invoice-auto-note">Choose an active booking. Client, package, event schedule, venue, and price will come directly from its saved record.</p><div className="invoice-form-fields"><label className="invoice-booking-select">Active booking<select value={bookingId} onChange={(event) => choose(event.target.value)} required><option value="">Select booking</option>{bookings.map((item) => <option key={item.id} value={item.id}>{item.event_name} · {dateLabel(item.event_date)} · {item.client_name}</option>)}</select></label><label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required /></label></div>

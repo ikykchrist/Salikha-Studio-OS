@@ -3,7 +3,14 @@ import { getLocalPostgresPool } from "../../../lib/local-postgres";
 import { uuid } from "../../../lib/workflow-validation";
 import type { Preparation } from "../../../lib/booking-preparation";
 
+export type BookingInvoice = {
+  id: string; invoice_number: string; status: string; due_date: string | null;
+  sent_at: string | null; email_sent_to: string | null;
+};
+
 export type BookingDetail = {
+  invoice: BookingInvoice | null;
+  canManageInvoices: boolean;
   event_name: string; status: string; event_date: string | null; event_end_date: string | null;
   start_time: string | null; end_time: string | null; venue: string | null; maps_url: string | null;
   client: string; phone: string | null; email: string | null; facebook_url: string | null;
@@ -26,7 +33,13 @@ export async function GET(request: Request) {
         c.display_name as client, c.phone, c.email, c.facebook_url, p.name as package_name, b.notes,
         coalesce(to_jsonb(b)->'addons_snapshot','[]'::jsonb) as addons,
         b.transport_amount, b.addons_amount, b.discount_amount, b.total_amount,
-        b.downpayment_amount, b.paid_amount, b.payment_status,
+        b.downpayment_amount, b.paid_amount, b.payment_status, $2::boolean as "canManageInvoices",
+        case when $2::boolean then (
+          select json_build_object('id', i.id, 'invoice_number', i.invoice_number, 'status', i.status,
+            'due_date', i.due_date, 'sent_at', i.sent_at, 'email_sent_to', i.email_sent_to)
+          from public.invoices i where i.booking_id=b.id and i.status <> 'VOID'
+          order by i.created_at desc limit 1
+        ) end as invoice,
         case when $2::boolean then json_build_object(
           'layoutReady', b.preparation_layout_ready, 'venueReady', b.preparation_venue_ready,
           'suppliesPacked', b.preparation_supplies_packed, 'equipmentChecked', b.preparation_equipment_checked,

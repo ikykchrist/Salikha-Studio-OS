@@ -1,4 +1,5 @@
 import { requireUser } from "../../../lib/auth";
+import { uuid } from "../../../lib/workflow-validation";
 import { getLocalPostgresPool } from "../../../lib/local-postgres";
 import { invoiceEmailConfigured, invoiceEmailConnection } from "../../../lib/invoice-email";
 
@@ -65,9 +66,29 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireUser(request, true);
   if (auth.response) return auth.response;
-  let body: { id?: unknown; status?: unknown };
+  let body: { id?: unknown; status?: unknown; bookingId?: unknown; sent?: unknown };
   try { body = await request.json() as typeof body; } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
-  if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id) || body.status !== "VOID") return Response.json({ error: "Only invoice voiding is supported here." }, { status: 400 });
+  if (!uuid(body?.id)) return Response.json({ error: "Invalid invoice ID." }, { status: 400 });
+  if (typeof body.sent === "boolean" && uuid(body.bookingId) && body.status === undefined) {
+    try {
+      // Serialize manual changes with the Gmail sender. Never erase a confirmed email delivery.
+      const updated = await getLocalPostgresPool().query(`
+        with locked as (select pg_advisory_xact_lock(hashtext($1::text)))
+        update public.invoices i
+        set status=case when $3::boolean then 'SENT' else 'DRAFT' end,
+            sent_at=case when $3::boolean then coalesce(i.sent_at,now()) else null end, updated_at=now()
+        from locked
+        where i.id=$1::text::uuid and i.booking_id=$2::uuid and i.status in ('DRAFT','SENT')
+          and i.email_sent_to is null
+        returning i.id, i.invoice_number, i.status, i.due_date::text, i.sent_at, i.email_sent_to`,
+        [body.id, body.bookingId, body.sent]);
+      if (!updated.rowCount) return Response.json({ error: "Invoice changed or already emailed. Reopen event details to refresh." }, { status: 409 });
+      return Response.json({ invoice: updated.rows[0] });
+    } catch {
+      return Response.json({ error: "Could not save invoice status. Please retry." }, { status: 503 });
+    }
+  }
+  if (body.status !== "VOID") return Response.json({ error: "Invalid invoice update." }, { status: 400 });
   try {
     const result = await getLocalPostgresPool().query("update public.invoices set status='VOID',updated_at=now() where id=$1::uuid and status <> 'VOID' returning id,status", [body.id]);
     if (!result.rowCount) return Response.json({ error: "Invoice not found." }, { status: 404 });

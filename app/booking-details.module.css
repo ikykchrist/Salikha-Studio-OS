@@ -1,3 +1,9 @@
+.invoice { display: grid; gap: 8px; }
+.invoice label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.invoice input[type="checkbox"] { width: 17px; height: 17px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.invoice input[type="date"] { min-height: 36px; background: var(--surface); color: var(--ink); padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.invoice small { color: var(--muted); font-size: 13px; }
+.invoice [role="alert"] { color: var(--ink); font-weight: 600; }
 .dialog {
   width: min(680px, calc(100% - 24px));
   max-width: none;
