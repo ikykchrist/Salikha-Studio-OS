@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, Circle, X } from "lucide-react";
 import type { BookingDetail, BookingInvoice } from "./api/booking-details/route";
 import { invoiceDueDate } from "../lib/invoice-due-date";
+import { invoiceSent } from "../lib/invoice-delivery";
 import { preparationProgress, type Preparation } from "../lib/booking-preparation";
 import { formatManilaDate, formatManilaTime } from "../lib/manila-datetime";
 import { money } from "../lib/workflow-validation";
@@ -32,15 +33,15 @@ function PreparationSummary({ value }: { value: Preparation }) {
   </section>;
 }
 
-type InvoiceActions = { id: string; onOpenInvoice: (invoiceId: string) => void };
+type InvoiceActions = { id: string; onOpenInvoice: (invoiceId: string) => void; onInvoiceSaved: () => void };
 
-function EventInvoice({ id, data, onOpenInvoice }: InvoiceActions & { data: BookingDetail }) {
+function EventInvoice({ id, data, onOpenInvoice, onInvoiceSaved }: InvoiceActions & { data: BookingDetail }) {
   const [invoice, setInvoice] = useState<BookingInvoice | null>(data.invoice);
   const [dueDate, setDueDate] = useState(() => invoiceDueDate(data.event_date));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const active = ["PENDING", "CONFIRMED"].includes(data.status);
-  const sent = Boolean(invoice?.sent_at || invoice?.email_sent_to || invoice?.status === "SENT");
+  const sent = invoiceSent(invoice);
   const update = async (checked?: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -54,6 +55,7 @@ function EventInvoice({ id, data, onOpenInvoice }: InvoiceActions & { data: Book
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Invoice could not be saved.");
       setInvoice(result.invoice);
+      onInvoiceSaved();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Invoice could not be saved.");
     } finally {
@@ -80,7 +82,7 @@ function EventInvoice({ id, data, onOpenInvoice }: InvoiceActions & { data: Book
   </section>;
 }
 
-function Details({ data: b, id, onOpenInvoice }: InvoiceActions & { data: BookingDetail }) {
+function Details({ data: b, ...actions }: InvoiceActions & { data: BookingDetail }) {
   const balance = Math.round(Number(b.total_amount) * 100) - Math.round(Number(b.paid_amount) * 100);
   return <>
     <section>
@@ -94,7 +96,7 @@ function Details({ data: b, id, onOpenInvoice }: InvoiceActions & { data: Bookin
         <Field label="Contact">{[b.phone, b.email].filter(Boolean).join(" · ")}</Field>
       </dl>
     </section>
-    {b.canManageInvoices && <EventInvoice id={id} data={b} onOpenInvoice={onOpenInvoice} />}
+    {b.canManageInvoices && <EventInvoice {...actions} data={b} />}
     {b.preparation && <PreparationSummary value={b.preparation} />}
     <section>
       <div className={styles.line}><h3>Pricing & payments</h3><StatusBadge status={b.payment_status} /></div>
@@ -114,7 +116,7 @@ function Details({ data: b, id, onOpenInvoice }: InvoiceActions & { data: Bookin
   </>;
 }
 
-export function BookingDetails({ id, onClose, onOpenInvoice }: InvoiceActions & { onClose: () => void }) {
+export function BookingDetails({ id, onClose, ...actions }: InvoiceActions & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<BookingDetail>();
   const [error, setError] = useState("");
@@ -138,7 +140,7 @@ export function BookingDetails({ id, onClose, onOpenInvoice }: InvoiceActions & 
       <button type="button" className="close-button" aria-label="Close event details" onClick={() => dialog.current?.close()}><X aria-hidden /></button>
     </header>
     <div className={styles.body}>
-      {data ? <Details data={data} id={id} onOpenInvoice={onOpenInvoice} /> : error ? <div role="alert">{error} <button className="secondary-button" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button></div> : <p role="status">Loading event details…</p>}
+      {data ? <Details data={data} id={id} {...actions} /> : error ? <div role="alert">{error} <button className="secondary-button" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button></div> : <p role="status">Loading event details…</p>}
     </div>
   </dialog>;
 }

@@ -1,5 +1,6 @@
 import { requireUser } from "../../../lib/auth";
 import { uuid } from "../../../lib/workflow-validation";
+import { invoiceSent } from "../../../lib/invoice-delivery";
 import { getLocalPostgresPool } from "../../../lib/local-postgres";
 import { invoiceEmailConfigured, invoiceEmailConnection } from "../../../lib/invoice-email";
 
@@ -13,6 +14,13 @@ export async function GET(request: Request) {
   if (auth.response) return auth.response;
   try {
     const pool = getLocalPostgresPool();
+    if (new URL(request.url).searchParams.get("view") === "delivery") {
+      const { rows } = await pool.query(`
+        select booking_id, status, sent_at, email_sent_to from public.invoices
+        where booking_id is not null and status <> 'VOID'`);
+      const delivery = Object.fromEntries(rows.map(row => [row.booking_id, invoiceSent(row)]));
+      return Response.json({ delivery }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const [invoiceResult, bookingResult, settingsResult] = await Promise.all([
       pool.query(`select i.*, i.issue_date::text as issue_date, i.due_date::text as due_date, c.display_name as client_name, c.email as client_email, b.paid_amount as booking_paid, b.event_name, b.event_date::text as event_date, b.start_time, b.end_time, b.venue, p.name as package_name from public.invoices i join public.clients c on c.id=i.client_id left join public.bookings b on b.id=i.booking_id left join public.service_packages p on p.id=b.package_id order by i.created_at desc`),
       pool.query(`select b.id,b.client_id,b.event_name,b.event_date::text as event_date,b.start_time,b.end_time,b.venue,b.total_amount,b.downpayment_amount,b.paid_amount,b.status,c.display_name as client_name,c.email as client_email,p.name as package_name from public.bookings b join public.clients c on c.id=b.client_id left join public.service_packages p on p.id=b.package_id where b.status in ('PENDING','CONFIRMED') and not exists (select 1 from public.invoices i where i.booking_id=b.id and i.status <> 'VOID') order by b.event_date,b.start_time nulls last limit 500`),

@@ -332,3 +332,22 @@
 .closeout-extra-row { align-items:start; border:1px solid var(--line); border-radius:9px; display:flex; gap:9px; grid-column:1/-1; padding:10px; }
 .closeout-extra-row label { flex:1; min-width:0; }
 .closeout-extra-row .close-button { flex:none; }
+
+.booking-event-wrapper .booking-invoice-indicator {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  text-align: left;
+}
+.booking-invoice-indicator svg { flex: none; }
+.booking-invoice-indicator[data-delivery="sent"] { color: var(--success); }
+.booking-invoice-indicator[data-delivery="draft"] { color: var(--warning); }
+button.booking-invoice-indicator { cursor: pointer; text-decoration: underline; }
